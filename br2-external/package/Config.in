@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_HOME_SECURITY_PATH/package/home_security/Config.in"

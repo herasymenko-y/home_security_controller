@@ -21,7 +21,8 @@
 #include <signal.h>
 
 int curr_state = STATE_IDLE;
-atomic_bool is_run = ATOMIC_VAR_INIT(1);
+atomic_bool is_run = 1;
+atomic_bool poweroff_requested = 0;
 
 pthread_mutex_t sys_mut = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t sys_sig = PTHREAD_COND_INITIALIZER;
@@ -77,6 +78,13 @@ static void handle_signal(int sig) {
     (void)sig;
     is_run = 0;
     sem_post(&sem_rfid);
+}
+
+static void do_poweroff(void) {
+    sync();
+    if (execl("/bin/systemctl", "systemctl", "poweroff", "--no-block", (char *)NULL) < 0) {
+        perror("execl systemctl poweroff");
+    }
 }
 
 int main(void) {
@@ -165,11 +173,10 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
     }
     pwm_initialized = 1;
 
-    /* 1. Запускаємо чергу подій та конс'юмери */
+
     if (start_thread(&event_loop, event_loop_thread, NULL, "event_loop", &event_started) != 0 ||
         start_thread(&light, light_thread, &light_args, "light", &light_started) != 0 ||
         start_thread(&buzzer, buzzer_thread, &hw, "buzzer", &buzzer_started) != 0 ||
-        /* 2. Запускаємо продюсери */
         start_thread(&pir, pir_thread, &hw, "pir", &pir_started) != 0 ||
         start_thread(&rfid, rfid_thread, &spi_fd, "rfid", &rfid_started) != 0 ||
         start_thread(&atmosphere, atmosphere_thread, &i2c_fd, "atmosphere", &atmosphere_started) != 0 ||
@@ -185,14 +192,12 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
         ret = -1;
     }
 
-    /* 1. Спочатку завершуємо всі ПРОДЮСЕРИ */
     if (pir_started)            pthread_join(pir, NULL);
     if (rfid_started)           pthread_join(rfid, NULL);
     if (atmosphere_started)     pthread_join(atmosphere, NULL);
     if (button_pow_off_started) pthread_join(button_pow_off, NULL);
     if (button_res_started)     pthread_join(button_res, NULL);
 
-    /* 2. Зупиняємо та завершуємо ЧЕРГУ ПОДІЙ */
     if (event_started) {
         if (event_queue_stop() != 0) {
             fprintf(stderr, "ERROR: Failed to stop event queue\n");
@@ -200,7 +205,6 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
         pthread_join(event_loop, NULL);
     }
 
-    /* 3. Будимо і завершуємо всі КОНС'ЮМЕРИ */
     pthread_mutex_lock(&sys_mut);
     pthread_cond_broadcast(&sys_sig);
     pthread_mutex_unlock(&sys_mut);
@@ -208,8 +212,18 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
     if (light_started)  pthread_join(light, NULL);
     if (buzzer_started) pthread_join(buzzer, NULL);
 
+    int do_off = poweroff_requested && (ret == 0);
+
+    if (do_off) {
+        log_event("POWEROFF", "Shutdown requested by button");
+    }
+
     cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
 
+    if (do_off) {
+        do_poweroff();
+    }
+
     return ret;
-}
+    }
 

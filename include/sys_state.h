@@ -19,6 +19,7 @@ extern pthread_cond_t sys_sig;
 extern sem_t sem_rfid;
  
 extern atomic_bool is_run; 
+extern atomic_bool poweroff_requested;
 
 #endif //SYS_STATE_H
 

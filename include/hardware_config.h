@@ -14,7 +14,7 @@ struct gpio_config {
     enum gpiod_line_value output_value;
 };
 
-#define GPIO_PATH "/dev/gpiochip4"
+#define GPIO_PATH "/dev/gpiochip0"
 
 #define GPIO_PIR          25
 
