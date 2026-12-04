@@ -14,7 +14,7 @@
 #include "button_res.h"
 #include "hardware_config.h"
 #include "spi_config.h"
-#include "i2c_config.h"
+#include "sensors_sysfs.h"
 #include "pwm_config.h"
 #include "event_queue.h"
 #include "logger.h"
@@ -41,8 +41,8 @@ static int start_thread(pthread_t *tid, void *(*func)(void *), void *arg,
 }
 
 static void cleanup_resources(struct gpio_param *hw, struct pwm_param *pwm,
-                              int pwm_initialized, int i2c_fd, int spi_fd,
-                              int sem_initialized, int logger_initialized) {
+                              int pwm_initialized, struct sensors_param *sensors,
+                              int spi_fd, int sem_initialized, int logger_initialized) {
     if (pwm_initialized && pwm_close(pwm) < 0) {
         fprintf(stderr, "ERROR: PWM closing failed\n");
     }
@@ -54,14 +54,13 @@ static void cleanup_resources(struct gpio_param *hw, struct pwm_param *pwm,
         hw->chip = NULL;
     }
 
-    if (i2c_fd >= 0 && close(i2c_fd) < 0) {
-        perror("I2C close");
+    if (sensors_close(sensors) < 0) {
+        fprintf(stderr, "ERROR: Sensors closing failed\n");
     }
 
     if (spi_fd >= 0 && close(spi_fd) < 0) {
         perror("SPI close");
     }
-
     if (sem_initialized && sem_destroy(&sem_rfid) < 0) {
         perror("Semaphore destruction");
     }
@@ -80,17 +79,25 @@ static void handle_signal(int sig) {
     sem_post(&sem_rfid);
 }
 
+
 static void do_poweroff(void) {
     sync();
     if (execl("/bin/systemctl", "systemctl", "poweroff", "--no-block", (char *)NULL) < 0) {
         perror("execl systemctl poweroff");
     }
-}
+
 
 int main(void) {
     int ret = 0;
     int spi_fd = -1;
-    int i2c_fd = -1;
+    
+struct sensors_param sensors = {
+    .temp_fd = -1,
+    .hum_fd = -1,
+    .co2_fd = -1,
+    .voc_fd = -1
+};
+
     int sem_initialized = 0;
     int pwm_initialized = 0;
     int logger_initialized = 0;
@@ -114,7 +121,7 @@ int main(void) {
     int buzzer_started = 0, atmosphere_started = 0;
     int button_pow_off_started = 0, button_res_started = 0;
 
-    if (logger_init("security.log") != 0) {
+if (logger_init("security.log") != 0) {
         fprintf(stderr, "ERROR: Logger initialization failed\n");
         return -1;
     }
@@ -123,7 +130,7 @@ int main(void) {
 
     if (sem_init(&sem_rfid, 0, 0) < 0) {
         perror("Semaphore initialization");
-        cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+        cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
     sem_initialized = 1;
@@ -134,28 +141,30 @@ sigemptyset(&sa.sa_mask);
 
 if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
     perror("Signal handler initialization");
-    cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+    cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
     return -1;
 }
 
     spi_fd = spi_init();
     if (spi_fd < 0) {
         fprintf(stderr, "ERROR: SPI initialization failed\n");
-        cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+        cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
-
-    i2c_fd = i2c_init();
-    if (i2c_fd < 0) {
-        fprintf(stderr, "ERROR: I2C initialization failed\n");
-        cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+int tries = 0;
+while (sensors_open(&sensors) < 0) {
+    if (++tries >= 10) {
+        fprintf(stderr, "ERROR: Sensors initialization failed\n");
+        cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
+    sleep(1);
+}
 
     hw.chip = gpio_init();
     if (hw.chip == NULL) {
         fprintf(stderr, "ERROR: GPIO chip initialization failed\n");
-        cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+        cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
 
@@ -168,7 +177,7 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
 
     if (pwm_init(&pwm) < 0) {
         fprintf(stderr, "ERROR: PWM initialization failed\n");
-        cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+        cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
     pwm_initialized = 1;
@@ -179,7 +188,7 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
         start_thread(&buzzer, buzzer_thread, &hw, "buzzer", &buzzer_started) != 0 ||
         start_thread(&pir, pir_thread, &hw, "pir", &pir_started) != 0 ||
         start_thread(&rfid, rfid_thread, &spi_fd, "rfid", &rfid_started) != 0 ||
-        start_thread(&atmosphere, atmosphere_thread, &i2c_fd, "atmosphere", &atmosphere_started) != 0 ||
+start_thread(&atmosphere, atmosphere_thread, &sensors, "atmosphere", &atmosphere_started) !=0 ||
         start_thread(&button_pow_off, button_pow_off_thread, &hw, "button_pow_off", &button_pow_off_started) != 0 ||
         start_thread(&button_res, button_res_thread, &hw, "button_res", &button_res_started) != 0) {
 
@@ -218,12 +227,11 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
         log_event("POWEROFF", "Shutdown requested by button");
     }
 
-    cleanup_resources(&hw, &pwm, pwm_initialized, i2c_fd, spi_fd, sem_initialized, logger_initialized);
+    cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
 
     if (do_off) {
         do_poweroff();
     }
-
     return ret;
     }
 

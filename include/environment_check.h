@@ -2,6 +2,7 @@
 #define ENVIRONMENT_CHECK_H
 
 #include <stdint.h>
+#include "sensors_sysfs.h"
 
 
 #define DANGER_AQI_LEVEL       4
@@ -11,6 +12,6 @@
 #define DANGER_TEMP_LOW       -10.0
 
 
-int environment_check_danger(int fd);
+int environment_check_danger(const struct sensors_data *data);
 
 #endif // ENVIRONMENT_CHECK_H
