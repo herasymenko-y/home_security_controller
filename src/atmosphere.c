@@ -6,6 +6,7 @@
 #include "environment_check.h"
 #include "event_queue.h"
 #include "logger.h"
+#include <time.h>
 
 void *atmosphere_thread(void *arg) {
     if (arg == NULL) {
@@ -17,6 +18,7 @@ void *atmosphere_thread(void *arg) {
 
     struct sensors_param *sensors = (struct sensors_param *)arg;
     int read_failed = 0;
+        time_t last_report = 0;
 
     while (is_run) {
         struct sensors_data data;
@@ -34,12 +36,27 @@ void *atmosphere_thread(void *arg) {
             }
         } else {
             read_failed = 0;
+            
+                        time_t now = time(NULL);
+            if (now - last_report >= REPORT_INTERVAL) {
+                last_report = now;
+                char msg[128];
+                snprintf(msg, sizeof(msg), "T=%.1fC H=%.1f%% CO2=%.0fppm TVOC=%.0fppb",
+                         data.temperature, data.humidity, data.co2, data.voc);
+                if (log_event("ENV", msg) != 0) {
+                    fprintf(stderr, "Logger write error on env report\n");
+                }
+            }
 
             int danger = environment_check_danger(&data);
             if (!is_run) {
                 break;
             }
             if (danger) {
+                            char alert[128];
+                snprintf(alert, sizeof(alert), "Danger: T=%.1fC CO2=%.0fppm TVOC=%.0fppb",
+                         data.temperature, data.co2, data.voc);
+                log_event("ALERT", alert);
                 if (event_queue_push(EVENT_ENV_ALERT, danger) != 0) {
                     fprintf(stderr, "Atmosphere: failed to push EVENT_ENV_ALERT\n");
                 }

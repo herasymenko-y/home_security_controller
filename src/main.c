@@ -79,14 +79,6 @@ static void handle_signal(int sig) {
     sem_post(&sem_rfid);
 }
 
-
-static void do_poweroff(void) {
-    sync();
-    if (execl("/bin/systemctl", "systemctl", "poweroff", "--no-block", (char *)NULL) < 0) {
-        perror("execl systemctl poweroff");
-    }
-}
-
 int main(void) {
     int ret = 0;
     int spi_fd = -1;
@@ -121,7 +113,7 @@ struct sensors_param sensors = {
     int buzzer_started = 0, atmosphere_started = 0;
     int button_pow_off_started = 0, button_res_started = 0;
 
-if (logger_init("security.log") != 0) {
+if (logger_init("/var/log/home-security/security.log") != 0) {
         fprintf(stderr, "ERROR: Logger initialization failed\n");
         return -1;
     }
@@ -230,8 +222,9 @@ start_thread(&atmosphere, atmosphere_thread, &sensors, "atmosphere", &atmosphere
     cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
 
     if (do_off) {
-        do_poweroff();
+        return EXIT_POWEROFF;
     }
+
     return ret;
     }
 

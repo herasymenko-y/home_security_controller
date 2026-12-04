@@ -1,0 +1,5 @@
+- -1 gpio -1 * - - - -
+- -1 spi -1 * - - - -
+- -1 pwm -1 * - - - -
+hsec -1 hsec -1 * - /bin/false gpio,spi,pwm Home security daemon
+

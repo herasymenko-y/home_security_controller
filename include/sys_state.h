@@ -10,6 +10,7 @@
 #define STATE_ALARM 2 // тривога
 #define STATE_DISARMED 3 // зчит. картка
 #define STATE_ERROR 4
+#define EXIT_POWEROFF 42 
 
 extern int curr_state;
 

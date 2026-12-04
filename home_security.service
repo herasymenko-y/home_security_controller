@@ -5,7 +5,14 @@ After=multi-user.target
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/home_security
-WorkingDirectory=/var/log
+User=hsec
+Group=hsec
+SupplementaryGroups=gpio spi pwm
+LogsDirectory=home-security
+WorkingDirectory=/var/log/home-security
+ExecStartPre=+/usr/local/lib/home-security/pwm-prepare.sh
+SuccessExitStatus=42
+ExecStopPost=+/usr/local/lib/home-security/poweroff.sh
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=10
