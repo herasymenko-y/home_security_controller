@@ -5,4 +5,6 @@ disable_overscan=1
 dtparam=uart0=on
 dtparam=i2c_arm=on
 dtparam=spi=on
-dtoverlay=pwm-2chan
+dtoverlay=pwm,pin=13,func=4
+dtoverlay=sens
+gpio=19=op,dh

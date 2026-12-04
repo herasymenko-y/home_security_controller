@@ -85,7 +85,7 @@ static void do_poweroff(void) {
     if (execl("/bin/systemctl", "systemctl", "poweroff", "--no-block", (char *)NULL) < 0) {
         perror("execl systemctl poweroff");
     }
-
+}
 
 int main(void) {
     int ret = 0;
