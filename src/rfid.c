@@ -39,6 +39,7 @@ void *rfid_thread(void *arg) {
     }
 
     while (is_run) {
+    /* спати до події руху (on_motion) або сигналу зупинки демона */
         sem_wait(&sem_rfid);
 
         if (!is_run) {
@@ -68,7 +69,7 @@ void *rfid_thread(void *arg) {
                     hardware_error = 1;
                     break;
                 }
-
+/* пауза 200 мс між опитуваннями картки для зниження навантаження на SPI */
                 usleep(200000);
             }
 
@@ -89,6 +90,7 @@ void *rfid_thread(void *arg) {
             if (event_queue_push(EVENT_HW_ERROR, 0) != 0) {
                 fprintf(stderr, "RFID: failed to push EVENT_HW_ERROR\n");
             }
+            /* не генерувати EVENT_RFID_FAIL, якщо сканування перервано через зупинку демона */
         } else if (is_run) {
             if (event_queue_push(EVENT_RFID_FAIL, 0) != 0) {
                 fprintf(stderr, "RFID: failed to push EVENT_RFID_FAIL\n");

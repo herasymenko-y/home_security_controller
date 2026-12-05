@@ -1,6 +1,7 @@
 #include "environment_check.h"
 #include <stddef.h>
 
+/* повертає 1, якщо перевищено хоча б один поріг небезпеки */
 int environment_check_danger(const struct sensors_data *data) {
     if (data == NULL) {
         return 0;

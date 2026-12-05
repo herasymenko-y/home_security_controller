@@ -6,6 +6,8 @@
 #include <string.h>
 #include <unistd.h>
 
+/* індекси в sysfs можуть змінюватися між перезавантаженнями, 
+тому шукаємо за назвою драйвера */
 static int find_device(const char *base, const char *prefix, const char *name,
                        char *out, size_t size) {
     DIR *dir = opendir(base);
@@ -56,6 +58,8 @@ static int open_attr(const char *dir, const char *file) {
 
 static int read_attr(int fd, double *value) {
     char buf[64];
+    C
+/* читання зі зміщенням 0 змушує sysfs повернути свіже значення на відкритому fd без lseek() */
     ssize_t len = pread(fd, buf, sizeof(buf) - 1, 0);
     if (len <= 0) {
         return -1;
@@ -150,9 +154,10 @@ int sensors_read(const struct sensors_param *sensors, struct sensors_data *data)
         read_attr(sensors->voc_fd, &voc) < 0) {
         return -1;
     }
-
+/* температура передається в міліградусах C, а вологість — у міліпроцентах */
     data->temperature = temp / 1000.0;
     data->humidity = hum / 1000.0;
+    /* сирі значення IIO драйвера ENS160 уже подаються в ppm та ppb */
     data->co2 = co2;
     data->voc = voc;
     return 0;

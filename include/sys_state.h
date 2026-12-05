@@ -5,12 +5,12 @@
 #include <semaphore.h>
 #include <stdatomic.h>
 
-#define STATE_IDLE 0 // сон
+#define STATE_IDLE 0 // сон/охорона
 #define STATE_SCANNING 1 // скан
 #define STATE_ALARM 2 // тривога
 #define STATE_DISARMED 3 // зчит. картка
-#define STATE_ERROR 4
-#define EXIT_POWEROFF 42 
+#define STATE_ERROR 4 // помилка
+#define EXIT_POWEROFF 42 // вимкнення
 
 extern int curr_state;
 

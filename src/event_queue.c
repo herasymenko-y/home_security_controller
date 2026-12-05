@@ -16,6 +16,7 @@ static struct event_node *q_tail = NULL;
 static pthread_mutex_t q_mut = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t q_cond = PTHREAD_COND_INITIALIZER;
 
+/* єдина точка зміни curr_state ; сповіщає всі потоки-спостерігачі */
 static int set_system_state(int new_state, const char *state_str, const char *msg) {
     pthread_mutex_lock(&sys_mut);
     curr_state = new_state;
@@ -31,6 +32,7 @@ static void on_motion(int state, int data) {
         if (set_system_state(STATE_SCANNING, "SCANNING", "Motion detected, waiting for RFID") != 0) {
             fprintf(stderr, "Logger write error on EVENT_MOTION\n");
         }
+        /* пробуджувати потік RFID лише при переході з IDLE у SCANNING */
         sem_post(&sem_rfid);
     }
 }
@@ -77,7 +79,8 @@ static void on_btn_poweroff(int state, int data) {
         fprintf(stderr, "Logger write error on EVENT_BTN_POWEROFF\n");
     }
     poweroff_requested = 1;
-is_run = 0;
+    is_run = 0;
+/* пробуджуємо всі потоки, що сплять на sys_sig або sem_rfid, для коректного завершення */
     pthread_mutex_lock(&sys_mut);
     pthread_cond_broadcast(&sys_sig);
     pthread_mutex_unlock(&sys_mut);
@@ -91,7 +94,7 @@ static void on_hw_error(int state, int data) {
         fprintf(stderr, "Logger write error on EVENT_HW_ERROR\n");
     }
 }
-
+/* таблиця диспетчеризації обробників подій за індексом */
 static void (*const event_handlers[])(int state, int data) = {
     [EVENT_MOTION]       = on_motion,
     [EVENT_RFID_OK]      = on_rfid_ok,
@@ -183,7 +186,7 @@ void *event_loop_thread(void *arg) {
         handle_event(node->type, node->data);
         free(node);
     }
-
+ /* звільнити необроблені вузли черги при завершенні */
     pthread_mutex_lock(&q_mut);
     while (q_head != NULL) {
         struct event_node *tmp = q_head;

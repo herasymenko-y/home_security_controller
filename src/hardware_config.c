@@ -86,6 +86,7 @@ struct gpiod_line_request *pir_init(struct gpiod_chip *chip)
 
 struct gpiod_line_request *buzzer_init(struct gpiod_chip *chip)
 {
+/* активний зумер з інверсною логікою : INACTIVE фізично подає HIGH і тримає його вимкненим */
     static const struct gpio_config config = {
         .pin = GPIO_BUZZER,
         .direction = GPIOD_LINE_DIRECTION_OUTPUT,
@@ -126,6 +127,8 @@ struct gpiod_line_request *green_led_init(struct gpiod_chip *chip)
 
 struct gpiod_line_request *button_pow_off_init(struct gpiod_chip *chip)
 {
+/* кнопка з підтяжкою до живлення: натискання формує спадний фронт */
+
     static const struct gpio_config config = {
         .pin = GPIO_BUTTON_POW_OFF,
         .direction = GPIOD_LINE_DIRECTION_INPUT,
@@ -139,6 +142,7 @@ struct gpiod_line_request *button_pow_off_init(struct gpiod_chip *chip)
 
 struct gpiod_line_request *button_res_init(struct gpiod_chip *chip)
 {
+/* Кнопка з підтяжкою до живлення: натискання формує спадний фронт */
     static const struct gpio_config config = {
         .pin = GPIO_BUTTON_RES,
         .direction = GPIOD_LINE_DIRECTION_INPUT,

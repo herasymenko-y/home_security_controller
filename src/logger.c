@@ -41,6 +41,7 @@ int log_event(const char *state_str, const char *message) {
     strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", &tm_info);
 
     int res = fprintf(log_file, "[%s] [%s] %s\n", time_buf, state_str, message);
+    /* одразу скидати буфер на диск */
     int flush_res = fflush(log_file);
     pthread_mutex_unlock(&log_mut);
 

@@ -31,6 +31,7 @@ void *button_res_thread(void *arg) {
     }
 
     while (is_run) {
+    /* таймаут 1 с, щоб потік регулярно перевіряв is_run і міг коректно завершитися */
         int ret = gpiod_line_request_wait_edge_events(hw->button_res, 1000000000);
 
         if (!is_run) {
@@ -63,6 +64,7 @@ void *button_res_thread(void *arg) {
             }
 
             if (events > 0) {
+            /* пауза 50 мс для усунення брязкоту контактів */
                 usleep(50000);
 
                 if (event_queue_push(EVENT_BTN_RESET, 0) != 0) {

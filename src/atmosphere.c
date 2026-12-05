@@ -17,8 +17,10 @@ void *atmosphere_thread(void *arg) {
     }
 
     struct sensors_param *sensors = (struct sensors_param *)arg;
+    /* прапорець, проти спаму логами та подіями HW_ERROR при повторних збоях */
     int read_failed = 0;
-        time_t last_report = 0;
+    /* 0 забезпечує негайний запис ENV-логу після першого успішного зчитування */
+    time_t last_report = 0;
 
     while (is_run) {
         struct sensors_data data;
@@ -49,6 +51,7 @@ void *atmosphere_thread(void *arg) {
             }
 
             int danger = environment_check_danger(&data);
+            /* не додавати нову тривогу в чергу, якщо зупинка системи почалася під час ітерації */
             if (!is_run) {
                 break;
             }
@@ -62,7 +65,7 @@ void *atmosphere_thread(void *arg) {
                 }
             }
         }
-
+/* інтервал опитування для зниження навантаження */
         sleep(2);
     }
 

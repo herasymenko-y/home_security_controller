@@ -30,6 +30,7 @@ void *pir_thread(void *arg) {
     }
 
     while (is_run) {
+/* таймаут 1 с, щоб потік регулярно перевіряв is_run і міг коректно завершитися */
         int ret = gpiod_line_request_wait_edge_events(hw->pir, 1000000000);
 
         if (!is_run) {
@@ -64,7 +65,7 @@ void *pir_thread(void *arg) {
             if (events > 0) {
                 struct gpiod_edge_event *event = gpiod_edge_event_buffer_get_event(event_buf, 0);
                 int event_type = gpiod_edge_event_get_event_type(event);
-
+/* лінія налаштована на обидва фронти, але тривожний цикл запускати лише по передньому */
                 if (event_type == GPIOD_EDGE_EVENT_RISING_EDGE) {
                     if (event_queue_push(EVENT_MOTION, 0) != 0) {
                         fprintf(stderr, "PIR: failed to push EVENT_MOTION\n");

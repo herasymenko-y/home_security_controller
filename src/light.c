@@ -16,6 +16,7 @@ static void report_light_error(int state, const char *msg) {
     if (log_event("ERROR", msg) != 0) {
         fprintf(stderr, "Logger write error in light_thread\n");
     }
+    /* запобігання зацикленню подій помилки, якщо апаратура відмовила вже в STATE_ERROR */
     if (state != STATE_ERROR) {
         if (event_queue_push(EVENT_HW_ERROR, 0) != 0) {
             fprintf(stderr, "Light: failed to push EVENT_HW_ERROR\n");
@@ -47,7 +48,7 @@ void *light_thread(void *arg) {
         }
         return NULL;
     }
-
+/* -1 гарантує синхронізацію індикації з початковим станом на першій ітерації */
     int local_state = -1;
 
     while (is_run) {
@@ -94,7 +95,9 @@ void *light_thread(void *arg) {
             if (gpiod_line_request_set_value(
                     hw->green_led, GPIO_GREEN_LED, GPIOD_LINE_VALUE_INACTIVE) < 0)
                 report_light_error(local_state, "Light: Green LED OFF error in ALARM");
-
+                
+/* Спочатку обнуляємо duty_cycle, щоб уникнути EINVAL від драйвера PWM 
+(duty_cycle <= period); період 1 с (1 Гц), заповнення 50% (0.5 с) */
             if (pwm_write(pwm, "enable", "0") < 0 ||
                 pwm_write(pwm, "duty_cycle", "0") < 0 ||
                 pwm_write(pwm, "period", "1000000000") < 0 ||
@@ -123,7 +126,7 @@ void *light_thread(void *arg) {
             if (gpiod_line_request_set_value(
                     hw->green_led, GPIO_GREEN_LED, GPIOD_LINE_VALUE_ACTIVE) < 0)
                 report_light_error(local_state, "Light: Green LED ON error in DISARMED");
-
+/* підсвічується зелений на 5 с, але через timedwait миттєво реагує на зміну стану або зупинку */
             struct timespec ts;
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_sec += 5;
@@ -140,7 +143,7 @@ void *light_thread(void *arg) {
             if (gpiod_line_request_set_value(
                     hw->green_led, GPIO_GREEN_LED, GPIOD_LINE_VALUE_INACTIVE) < 0)
                 report_light_error(local_state, "Light: Green LED OFF error after DISARMED timeout");
-
+/* одночасне світіння жовтого та зеленого сигналізує про апаратну помилку */
         } else if (local_state == STATE_ERROR) {
             if (pwm_write(pwm, "enable", "0") < 0)
                 report_light_error(local_state, "Light: PWM disable error in ERROR");

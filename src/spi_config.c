@@ -20,6 +20,7 @@ int fd = open(SPI_PATH, O_RDWR | O_CLOEXEC);
                 close(fd);
 return -1;
 }
+/* зчитати параметри назад, щоб переконатися, що драйвер застосував саме наші значення */
 uint8_t check_mode;
 uint8_t check_bits;
 uint32_t check_speed;
@@ -46,7 +47,7 @@ return -1;
     uint8_t tx[2];
     uint8_t rx[2];
     struct spi_ioc_transfer tr;
-
+/* формат адреси MFRC522: біт 7 = 0 (запис), біти 6..1 = адреса регістра, біт 0 = 0 */
     tx[0] = (addr << 1) & 0x7E;
     tx[1] = data;
 
@@ -71,7 +72,7 @@ int spi_read_reg(int fd, uint8_t addr, uint8_t *val)
     uint8_t tx[2];
     uint8_t rx[2];
     struct spi_ioc_transfer tr;
-
+/* формат адреси MFRC522: біт 7 = 1 (читання); tx[1] — dummy-байт для тактування відповіді у rx[1] */
     tx[0] = ((addr << 1) & 0x7E) | 0x80;
     tx[1] = 0x00;
 

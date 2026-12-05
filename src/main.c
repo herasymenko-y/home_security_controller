@@ -72,7 +72,8 @@ static void cleanup_resources(struct gpio_param *hw, struct pwm_param *pwm,
         }
     }
 }
-
+/* у signal handler дозволені лише async-signal-safe операції:
+ * запис в atomic_bool та sem_post(). решту main() розбудить після завершення виробників */
 static void handle_signal(int sig) {
     (void)sig;
     is_run = 0;
@@ -130,7 +131,7 @@ if (logger_init("/var/log/home-security/security.log") != 0) {
 struct sigaction sa = {0};
 sa.sa_handler = handle_signal;
 sigemptyset(&sa.sa_mask);
-
+/* перехопити SIGINT (Ctrl+C) і SIGTERM (зупинка через systemd) для коректного завершення */
 if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
     perror("Signal handler initialization");
     cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
@@ -143,6 +144,7 @@ if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
         cleanup_resources(&hw, &pwm, pwm_initialized, &sensors, spi_fd, sem_initialized, logger_initialized);
         return -1;
     }
+    /* до 10 спроб з інтервалом 1 с: під час завантаження системи драйвери I2C/sysfs можуть з'явитися із затримкою */
 int tries = 0;
 while (sensors_open(&sensors) < 0) {
     if (++tries >= 10) {
@@ -174,7 +176,8 @@ while (sensors_open(&sensors) < 0) {
     }
     pwm_initialized = 1;
 
-
+/* спочатку запускати споживач подій та вихідну індикацію, а потім виробників,
+ * щоб жодна початкова подія від датчиків не була пропущена */
     if (start_thread(&event_loop, event_loop_thread, NULL, "event_loop", &event_started) != 0 ||
         start_thread(&light, light_thread, &light_args, "light", &light_started) != 0 ||
         start_thread(&buzzer, buzzer_thread, &hw, "buzzer", &buzzer_started) != 0 ||
@@ -183,7 +186,7 @@ while (sensors_open(&sensors) < 0) {
 start_thread(&atmosphere, atmosphere_thread, &sensors, "atmosphere", &atmosphere_started) !=0 ||
         start_thread(&button_pow_off, button_pow_off_thread, &hw, "button_pow_off", &button_pow_off_started) != 0 ||
         start_thread(&button_res, button_res_thread, &hw, "button_res", &button_res_started) != 0) {
-
+/* якщо хоча б один потік не стартував, сигналізувати зупинку і будимо вже запущені потоки перед join */
         is_run = 0;
         pthread_mutex_lock(&sys_mut);
         pthread_cond_broadcast(&sys_sig);
@@ -192,27 +195,28 @@ start_thread(&atmosphere, atmosphere_thread, &sensors, "atmosphere", &atmosphere
         event_queue_stop();
         ret = -1;
     }
-
+/* фаза 1: чекати завершення всіх потоків-виробників, щоб у чергу більше не надходили події */
     if (pir_started)            pthread_join(pir, NULL);
     if (rfid_started)           pthread_join(rfid, NULL);
     if (atmosphere_started)     pthread_join(atmosphere, NULL);
     if (button_pow_off_started) pthread_join(button_pow_off, NULL);
     if (button_res_started)     pthread_join(button_res, NULL);
-
+/* фаза 2: коли виробники зупинені, будити і завершити цикл обробки подій */
     if (event_started) {
         if (event_queue_stop() != 0) {
             fprintf(stderr, "ERROR: Failed to stop event queue\n");
         }
         pthread_join(event_loop, NULL);
     }
-
+/* фаза 3: будити потоки індикації (світлофор і зумер), щоб вони гарантовано вимкнули виходи і завершилися */
     pthread_mutex_lock(&sys_mut);
     pthread_cond_broadcast(&sys_sig);
     pthread_mutex_unlock(&sys_mut);
 
     if (light_started)  pthread_join(light, NULL);
     if (buzzer_started) pthread_join(buzzer, NULL);
-
+/* ініціювати вимкнення лише за запитом кнопки та без помилок запуску;
+ * окремий код виходу дає systemd змогу виконати poweroff замість виклику напряму з демона */
     int do_off = poweroff_requested && (ret == 0);
 
     if (do_off) {

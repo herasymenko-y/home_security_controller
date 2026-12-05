@@ -15,7 +15,8 @@ int pwm_init(struct pwm_param *pwm)
     pwm->enable_fd = -1;
     pwm->period_fd = -1;
     pwm->duty_cycle_fd = -1;
-
+/* експортувати канал PWM 1; помилку ігнорувати, якщо канал вже експортовано.
+ * пауза 100 мс потрібна, щоб ядро та udev створили файли sysfs і видали права доступу */
 int export_fd = open(PWM_EXPORT, O_WRONLY | O_CLOEXEC);
 if (export_fd >= 0){
 write(export_fd, "1", 1);
@@ -74,7 +75,7 @@ int pwm_write(struct pwm_param *pwm, const char *filename, const char *value)
         printf("PWM file is not open: %s\n", filename);
         return -1;
     }
-
+/* для sysfs-атрибутів запис на відкритому fd має щоразу починатися зі зміщення 0 */
     if (lseek(fd, 0, SEEK_SET) < 0) {
         perror("PWM lseek");
         return -1;
