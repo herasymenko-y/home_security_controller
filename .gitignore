@@ -76,3 +76,12 @@ dkms.conf
 sys_daemon
 *.log
 .vscode/
+# Altium Designer temporary & backup files
+History/
+__Previews/
+Project Logs*/
+*.PrjPcbStructure
+*.SchDocPreview
+*.PcbDocPreview
+*.LOG
+*.~*
