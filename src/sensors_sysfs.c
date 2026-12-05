@@ -153,7 +153,7 @@ int sensors_read(const struct sensors_param *sensors, struct sensors_data *data)
 
     data->temperature = temp / 1000.0;
     data->humidity = hum / 1000.0;
-    data->co2 = co2 * sensors->co2_scale;
-    data->voc = voc * sensors->voc_scale;
+    data->co2 = co2;
+    data->voc = voc;
     return 0;
 }
